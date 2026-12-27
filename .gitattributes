@@ -1,0 +1,4 @@
+# O gradlew precisa de fim de linha do Linux para rodar no Docker
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

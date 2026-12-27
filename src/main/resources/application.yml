@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: clima-cep-api
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://root:local@localhost:27017/?authSource=admin}
+    database: ${MONGODB_DATABASE:clima}
+  rabbitmq:
+    addresses: ${RABBITMQ_URL:amqp://app:local@localhost:5672}
+    listener:
+      simple:
+        concurrency: 1
+        max-concurrency: 3
+        default-requeue-rejected: false
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: 8080
+  # O Traefik fica na frente e informa o host e o protocolo (https) originais
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  fila: consultas-clima
+  max-pendentes: 50

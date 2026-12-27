@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clima por CEP</title>
+<style>
+  :root { color-scheme: light dark; --borda: #8884; --acento: #1f7a5c; }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 40px 20px; }
+  h1 { margin: 0 0 4px; }
+  p { margin: 0 0 24px; opacity: .75; }
+  form { display: flex; gap: 8px; margin-bottom: 8px; }
+  input, button { font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--borda); }
+  input { flex: 1; min-width: 0; }
+  button { background: var(--acento); color: #fff; border: 0; cursor: pointer; }
+  #aviso { min-height: 24px; margin-bottom: 16px; }
+  li { list-style: none; border: 1px solid var(--borda); border-radius: 10px; padding: 14px 16px; margin-bottom: 10px; }
+  ul { padding: 0; margin: 0; }
+  li strong { display: block; }
+  small { opacity: .7; }
+</style>
+</head>
+<body>
+<h1>Clima por CEP</h1>
+<p>O pedido passa pelo MongoDB, pelo RabbitMQ e por duas APIs públicas.</p>
+<form id="form">
+  <input id="cep" aria-label="CEP" placeholder="01001-000" inputmode="numeric" maxlength="9" required>
+  <button>Consultar</button>
+</form>
+<div id="aviso" role="status"></div>
+<ul id="lista"></ul>
+<script>
+const lista = document.getElementById('lista');
+const aviso = document.getElementById('aviso');
+
+function descrever(c) {
+  if (c.status === 'PENDENTE') return ['CEP ' + c.cep, 'Na fila...'];
+  if (c.status === 'ERRO') return ['CEP ' + c.cep, c.erro];
+  return [
+    c.endereco.city + '/' + c.endereco.state + ': ' + c.clima.temperaturaC.toLocaleString('pt-BR') + ' °C',
+    'CEP ' + c.cep + ' · umidade ' + c.clima.umidadePercentual + '% · vento ' + c.clima.ventoKmh.toLocaleString('pt-BR') + ' km/h'
+  ];
+}
+
+async function atualizar() {
+  const resposta = await fetch('/api/consultas');
+  if (!resposta.ok) throw new Error('Não foi possível carregar as consultas.');
+  const consultas = await resposta.json();
+  lista.replaceChildren(...consultas.map(c => {
+    const [titulo, detalhe] = descrever(c);
+    const li = document.createElement('li');
+    const forte = document.createElement('strong');
+    const texto = document.createElement('small');
+    forte.textContent = titulo;
+    texto.textContent = detalhe;
+    li.append(forte, texto);
+    return li;
+  }));
+  return consultas.some(c => c.status === 'PENDENTE');
+}
+
+async function acompanhar() {
+  for (let i = 0; i < 20 && await atualizar(); i++) {
+    await new Promise(r => setTimeout(r, 1000));
+  }
+}
+
+document.getElementById('form').addEventListener('submit', async evento => {
+  evento.preventDefault();
+  aviso.textContent = '';
+  try {
+    const resposta = await fetch('/api/consultas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cep: document.getElementById('cep').value })
+    });
+    if (!resposta.ok) {
+      const erro = await resposta.json().catch(() => ({}));
+      throw new Error(erro.detail || 'Não foi possível enviar o pedido.');
+    }
+    await acompanhar();
+  } catch (e) {
+    aviso.textContent = e.message;
+  }
+});
+
+acompanhar().catch(e => { aviso.textContent = e.message; });
+</script>
+</body>
+</html>

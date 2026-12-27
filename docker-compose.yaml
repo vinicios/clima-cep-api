@@ -1,0 +1,57 @@
+# Usado pelo Coolify. As variáveis SERVICE_PASSWORD_* são geradas por ele.
+# Nenhuma porta é publicada: só o Traefik chega à API, e só a API chega ao banco e à fila.
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      MONGODB_URI: mongodb://root:${SERVICE_PASSWORD_MONGO}@mongo:27017/?authSource=admin
+      MONGODB_DATABASE: clima
+      RABBITMQ_URL: amqp://app:${SERVICE_PASSWORD_RABBIT}@rabbitmq:5672
+    expose:
+      - "8080"
+    mem_limit: 512m
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${SERVICE_PASSWORD_MONGO}
+    volumes:
+      - mongo_data:/data/db
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    restart: unless-stopped
+    # Nome fixo: o RabbitMQ guarda os dados em uma pasta com o nome da máquina
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: app
+      RABBITMQ_DEFAULT_PASS: ${SERVICE_PASSWORD_RABBIT}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 15s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  mongo_data:
+  rabbitmq_data:
